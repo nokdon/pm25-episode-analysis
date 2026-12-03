@@ -1,0 +1,91 @@
+{
+  "source": {
+    "dataset": "cams-europe-air-quality-reanalyses",
+    "url": "https://ads.atmosphere.copernicus.eu/api",
+    "doi": "10.24381/7cc0465a",
+    "license": "CC-BY-4.0",
+    "variable": "particulate_matter_2.5um",
+    "model": "ensemble",
+    "level": "0",
+    "validated_through": 2024,
+    "validated_type": "validated_reanalysis",
+    "interim_type": "interim_reanalysis"
+  },
+  "processing": {
+    "timezone": "UTC",
+    "threshold_ug_m3": 25.0,
+    "required_daily_hours": 24
+  },
+  "preflight": {
+    "status": "blocked",
+    "city": "Sarajevo",
+    "city_center": {
+      "latitude": 43.8563,
+      "longitude": 18.4131
+    },
+    "runs": {
+      "2020-01": {
+        "dataset": "cams-europe-air-quality-reanalyses",
+        "request": {
+          "variable": [
+            "particulate_matter_2.5um"
+          ],
+          "model": [
+            "ensemble"
+          ],
+          "level": [
+            "0"
+          ],
+          "type": [
+            "validated_reanalysis"
+          ],
+          "year": [
+            "2020"
+          ],
+          "month": [
+            "01"
+          ]
+        },
+        "reanalysis_type": "validated_reanalysis",
+        "expected_first_hour_utc": "2020-01-01T00:00:00+00:00",
+        "expected_last_hour_utc": "2020-01-31T23:00:00+00:00",
+        "expected_hours": 744,
+        "path": "data/raw/cams/2020-01_validated_reanalysis.download",
+        "status": "blocked",
+        "error": "No CDSAPI_KEY and no local ADS credentials file (~/.cdsapirc or CDSAPI_RC).",
+        "attempted_at_utc": "2026-12-03T16:15:19+00:00"
+      },
+      "2025-01": {
+        "dataset": "cams-europe-air-quality-reanalyses",
+        "request": {
+          "variable": [
+            "particulate_matter_2.5um"
+          ],
+          "model": [
+            "ensemble"
+          ],
+          "level": [
+            "0"
+          ],
+          "type": [
+            "interim_reanalysis"
+          ],
+          "year": [
+            "2025"
+          ],
+          "month": [
+            "01"
+          ]
+        },
+        "reanalysis_type": "interim_reanalysis",
+        "expected_first_hour_utc": "2025-01-01T00:00:00+00:00",
+        "expected_last_hour_utc": "2025-01-31T23:00:00+00:00",
+        "expected_hours": 744,
+        "path": "data/raw/cams/2025-01_interim_reanalysis.download",
+        "status": "blocked",
+        "error": "No CDSAPI_KEY and no local ADS credentials file (~/.cdsapirc or CDSAPI_RC).",
+        "attempted_at_utc": "2026-12-03T16:15:19+00:00"
+      }
+    }
+  }
+}
