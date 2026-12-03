@@ -1,0 +1,27 @@
+# Methods
+
+## Summary denominators
+
+For each city-year, the exceedance rate divides the count of valid daily means above 25 µg/m³ by the number of valid days. The annual conditional concentration averages the daily means on those exceedance days. A city-year with no exceedances has an undefined conditional concentration. A city-year with no valid days has an undefined rate.
+
+The period table reports observed counts and the average of each year's observed exceedance count. It gives the number of years contributing to the mean of annual conditional concentrations. A separate pooled conditional concentration weights each exceedance day equally. The robustness table reports the primary and alternative thresholds (15, 25 and 35 µg/m³) over all years and over validated years alone. When the validated-only window is shorter, compare mean annual rates and concentrations.
+
+## Episodes and persistence
+
+An episode is a maximal run of valid, consecutive UTC dates whose daily means exceed 25 µg/m³. An invalid day, a date gap or a daily mean at or below 25 breaks the run. Episode count and duration statistics use the episode start date to assign year and period after detection on the full timeline. A boundary-spanning episode retains its full duration. The share of exceedance days in multi-day episodes assigns each day to its own period.
+
+The persistence estimate divides the number of exceedance days followed by another exceedance by the number of exceedance days followed by any valid consecutive date. A pair belongs to the period of its first day. With zero eligible pairs the estimate is undefined. The marginal exceedance rate uses all valid days in the period.
+
+## Weather
+
+The Open-Meteo archive requests ERA5 (0.25°) explicitly, selects the nearest grid cell at the configured city point and disables elevation downscaling. The manifest stores the requested and returned coordinates, model and units. Temperature at 2 m and wind speed at 10 m are averaged over the 24 hourly UTC timestamps. Hourly precipitation is the preceding-hour total, so a day's sum takes the intervals ending between 01:00 UTC and the following 00:00 UTC. A daily variable is missing when it has fewer than 24 eligible values. The one-to-one merge checks that both tables contain every city and UTC date. [Open-Meteo historical data and units](https://open-meteo.com/en/docs/historical-weather-api), [ECMWF ERA5](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-timeseries?tab=overview)
+
+The cold and calm thresholds are each city's 25th percentile of temperature and wind, computed from complete weather days through 2023. Days equal to a cutoff enter the corresponding cold or calm group. The seasonal table uses fixed cutoffs for the training years, 2024 and 2025 and reports sample sizes, counts and rates for the available condition groups.
+
+## Retrospective classification
+
+Both logistic regressions fit the same complete cases from 2020–2023. The baseline uses one-hot city and calendar month. The extended model adds mean temperature, mean wind speed and total precipitation. It centres and scales the weather variables using training data alone. The fixed L2 penalty uses `C=1`. There is no imputation or tuning. Evaluation uses the same complete dates for both models, with 2024 validated and 2025 interim reported separately.
+
+Average precision summarizes precision across recall increments. It is undefined here if there are no positive test observations. The Brier score averages squared probability errors. The test table also reports prevalence and sample counts so the metrics can be interpreted with the class balance and missingness in view. Same-day reanalysis covariates support retrospective classification.
+
+Grid cells represent background conditions at the two products' distinct resolutions. Model error, missingness, seasonal covariation, source version changes and the six-year window limit interpretation. Weather and PM2.5 come from observationally informed reanalyses, so this study estimates associations.

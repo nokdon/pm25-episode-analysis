@@ -2,7 +2,7 @@
 
 PM2.5 episodes in Sarajevo, Skopje and Ljubljana (2020–2025). The study asks how the frequency, intensity and persistence of daily exceedances differed across cities and periods, and how exceedance probabilities were associated with weather.
 
-The current milestone is the CAMS preflight. ADS validated the two request sizes. Both download attempts stopped at the local credential check. See the [preflight record](docs/data_preflight.md) and [grading checklist](docs/grading_checklist.md) for what has been verified and what remains.
+ADS validated the two request sizes. The recorded real download attempts stopped at the local credential check. The acquisition, analysis and API workflows can run once the two assets pass preflight. The automated test suite exercises those workflows in a temporary directory. See the [preflight record](docs/data_preflight.md) and [grading checklist](docs/grading_checklist.md) for the current status.
 
 ## Run the preflight
 
@@ -19,6 +19,29 @@ The current milestone is the CAMS preflight. ADS validated the two request sizes
 
 The preflight requests January 2020 validated and January 2025 interim. It records both attempts and their QA status in [data/manifest.json](data/manifest.json), and writes one Sarajevo daily preview per successfully inspected asset to `data/raw/preflight/`. The raw assets are cached under `data/raw/cams/` and reused when the request and checksum match. Re-run the same command after resolving a failed retrieval. A nonzero exit means at least one month has yet to pass.
 
+You can also use two files you download from the official ADS product form. Select surface level 0, ensemble median and total PM2.5 in both cases. Select validated reanalysis and January 2020 for the first file, then interim reanalysis and January 2025 for the second. Import in this order using your actual filenames.
+
+```bash
+uv run --locked pollution preflight --from-files ~/Downloads/january_2020.nc ~/Downloads/january_2025.nc
+```
+
+## Reproduce the study and serve the results
+
+After both months pass the preflight, run the following commands from the repository root.
+
+```bash
+uv run --locked pollution acquire-cams
+uv run --locked pollution prepare
+uv run --locked pollution analyze
+uv run --locked pollution acquire-weather
+uv run --locked pollution extras
+uv run --locked uvicorn pollution.api:app --host 127.0.0.1 --port 8000
+```
+
+`acquire-cams` resumes from verified cached assets. The two January downloads also provide a basis for estimating transfer and storage. `prepare` writes the ignored hourly series under `data/raw/`, the daily period files and coverage report under `data/processed/`, and provenance in `data/manifest.json`. `analyze` produces the annual and period comparisons and four core figures. `acquire-weather` caches one explicitly selected ERA5 request per city and year. `extras` writes episode, weather and robustness tables, model scores and probabilities, and two additional figures.
+
+With processed tables available, the local API serves Swagger at `http://127.0.0.1:8000/docs`. It reads the processed CSVs at request time. The primary queries are `/health`, `/stats?city=Sarajevo&period=2020-2022`, `/compare?period=2023-2025` and `/episodes?city=Skopje&period=2023-2025`. It returns HTTP 503 for required tables that are unavailable.
+
 ## Study definitions
 
 The city names and centre coordinates come from the supplied project specification and are fixed in [config/project.toml](config/project.toml). The CAMS ensemble median uses a 0.1° regional grid, so each selected cell represents local background concentrations at the model's resolution. The preflight chooses the closest cell by great-circle distance with a finite, nonnegative hourly value, then checks the other month against the same cell. The manifest records the retrieved cell and its distance. [ECMWF product documentation](https://confluence.ecmwf.int/spaces/CKB/pages/228864840/CAMS+Regional+European+air+quality+reanalyses+data+documentation)
@@ -26,6 +49,8 @@ The city names and centre coordinates come from the supplied project specificati
 Daily means use the arithmetic mean of 24 distinct valid hourly concentrations within a UTC date. All expected dates appear in the preview. Duplicated hour slots, missing hours, negative concentrations and nonfinite values reduce valid coverage. Rows with ambiguous or out-of-month times are reported in QA. Invalid days have empty daily mean and exceedance fields. The assignment defines an exceedance as a valid daily mean strictly above 25 µg/m³.
 
 The study compares two equal three-year windows, 2020–2022 and 2023–2025, descriptively. The source plan uses validated reanalysis through 2024 and interim reanalysis in 2025. With complete coverage, each city would contribute 2,192 days and the three cities together would contribute 6,576 city-days and 157,824 city-hours.
+
+See the [methods](docs/methods.md) for the summary denominators, episode attribution, weather processing, and model evaluation.
 
 ## Source
 

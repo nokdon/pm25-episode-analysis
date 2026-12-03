@@ -20,3 +20,5 @@ ECMWF documents a 700 × 420 ensemble grid for both streams in scope. At four by
 ## Gate
 
 Set up the account, accept the product terms and configure the local API client as described in the [README](../README.md#run-the-preflight). Run `uv run --locked pollution preflight`. A passing run requires both months to have 31 valid daily rows for the same Sarajevo grid cell, with every expected hourly slot represented by one valid concentration. The manifest captures asset format and checksum, filenames, actual dimensions, coordinates, units, data type, time range, grid cell and QA counts. Units and the NetCDF time convention are still subject to inspection on the real files.
+
+The browser import follows the same checks. In that case the product type is supplied by the user's selection on the ADS form, and the manifest records the asset as user-supplied. Keep the two product selections and dates with the downloaded files.

@@ -2,10 +2,10 @@
 
 | Category | Points | Current evidence | Remaining submission deliverables |
 |---|---:|---|---|
-| Data preparation | 7 | [Configuration](../config/project.toml), [preflight record](data_preflight.md), [request manifest](../data/manifest.json), [ingestion](../src/pollution/prepare.py), [synthetic tests](../tests/test_preflight.py) | Pass both real preflight runs. Acquire the full source and verify the hourly series, both period CSVs, annual counts and actual coverage. |
-| Data process | 7 | Primary threshold and periods documented in the [README](../README.md#study-definitions) | Produce annual and period summaries, check denominators and reconciliation, and generate the four core figures. |
-| Data delivery | 3 | Locked environment and verified setup commands in the [README](../README.md#run-the-preflight) | Deliver and test the FastAPI endpoints against real processed tables. Prepare the private repository for submission. |
-| Student extra | 8 | Same UTC dates specified for the study | Verify ERA5 weather, episodes and persistence. Compare chronological classification models and run threshold and interim-product sensitivity checks. |
+| Data preparation | 7 | [Configuration](../config/project.toml), [preflight record](data_preflight.md), [manifest](../data/manifest.json), [ingestion](../src/pollution/prepare.py) and [workflow tests](../tests/test_study.py) | Pass both real preflight runs. Acquire the full source and verify the hourly series, period CSVs and actual coverage. |
+| Data process | 7 | [Annual, period and monthly summaries](../src/pollution/analysis.py), [figure code](../src/pollution/figures.py) and [denominator tests](../tests/test_study.py) | Reconcile the actual annual and period totals and inspect the four generated core figures. |
+| Data delivery | 3 | [FastAPI service](../src/pollution/api.py), [API consistency tests](../tests/test_study.py) and [reproduction commands](../README.md#reproduce-the-study-and-serve-the-results) | Verify API responses against real processed tables and submit the private repository link. |
+| Student extra | 8 | [Episode analysis](../src/pollution/episodes.py), [ERA5 processing](../src/pollution/meteorology.py), [chronological models](../src/pollution/model.py), [sensitivity analysis](../src/pollution/analysis.py) and [methods](methods.md) | Verify actual weather coverage, episode and persistence estimates, model metrics and threshold and interim-product sensitivity. |
 | Essay | 3 | Research question specified in the [README](../README.md) | Write and finalize the three-page essay from verified results after student review. |
 | Presentation | 2 | Research question specified in the [README](../README.md) | Finalize a 90-second pitch and supporting slides from reviewed results. |
 
