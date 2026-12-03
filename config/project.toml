@@ -1,0 +1,29 @@
+title = "Cold, Calm and Polluted: PM2.5 Episodes in Sarajevo, Skopje and Ljubljana (2020–2025)"
+timezone = "UTC"
+threshold_ug_m3 = 25.0
+required_daily_hours = 24
+
+[cities]
+Sarajevo = [43.8563, 18.4131]
+Skopje = [41.9973, 21.4280]
+Ljubljana = [46.0569, 14.5058]
+
+[periods]
+"2020-2022" = [2020-01-01, 2022-12-31]
+"2023-2025" = [2023-01-01, 2025-12-31]
+
+[cams]
+dataset = "cams-europe-air-quality-reanalyses"
+url = "https://ads.atmosphere.copernicus.eu/api"
+doi = "10.24381/7cc0465a"
+license = "CC-BY-4.0"
+variable = "particulate_matter_2.5um"
+model = "ensemble"
+level = "0"
+validated_through = 2024
+validated_type = "validated_reanalysis"
+interim_type = "interim_reanalysis"
+
+[preflight]
+city = "Sarajevo"
+months = ["2020-01", "2025-01"]

@@ -1,0 +1,127 @@
+"""Build requests from the ADS form and cache completed monthly assets."""
+
+import hashlib
+import json
+import logging
+import os
+import tempfile
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import cdsapi
+import pandas as pd
+
+
+LOG = logging.getLogger(__name__)
+
+
+class DownloadError(RuntimeError):
+    """A download failure whose message is safe to record."""
+
+
+class MissingCredentials(DownloadError):
+    pass
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def month_entry(source, month):
+    product = source["validated_type" if month.year <= source["validated_through"] else "interim_type"]
+    request = {
+        "variable": [source["variable"]],
+        "model": [source["model"]],
+        "level": [source["level"]],
+        "type": [product],
+        "year": [str(month.year)],
+        "month": [f"{month.month:02d}"],
+    }
+    return {
+        "dataset": source["dataset"],
+        "request": request,
+        "reanalysis_type": product,
+        "expected_first_hour_utc": month.start_time.tz_localize("UTC").isoformat(),
+        "expected_last_hour_utc": month.end_time.floor("h").tz_localize("UTC").isoformat(),
+        "expected_hours": month.days_in_month * 24,
+        "path": f"data/raw/cams/{month}_{product}.download",
+    }
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, filename = tempfile.mkstemp(suffix=".part", dir=path.parent)
+    temporary = Path(filename)
+    try:
+        with os.fdopen(descriptor, mode="w", encoding="utf-8") as handle:
+            json.dump(value, handle, indent=2, allow_nan=False)
+            handle.write("\n")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def storage_format(path):
+    with path.open("rb") as handle:
+        signature = handle.read(8)
+    if signature == b"\x89HDF\r\n\x1a\n" or signature[:4] in (b"CDF\x01", b"CDF\x02", b"CDF\x05"):
+        return "netcdf"
+    if zipfile.is_zipfile(path):
+        return "zip"
+    raise DownloadError("ADS asset did not have a NetCDF or ZIP signature.")
+
+
+def ads_client(url):
+    # Resolve the standard local client configuration before initiating any connection.
+    config = Path(os.environ.get("CDSAPI_RC", Path.home() / ".cdsapirc"))
+    if not os.environ.get("CDSAPI_KEY") and not config.is_file():
+        raise MissingCredentials("No CDSAPI_KEY and no local ADS credentials file (~/.cdsapirc or CDSAPI_RC).")
+    try:
+        return cdsapi.Client(url=url, quiet=True, retry_max=3, timeout=60)
+    except Exception as error:
+        raise DownloadError(
+            f"ADS client setup failed ({type(error).__name__}). Check the local ADS token and configuration."
+        ) from None
+
+
+def fetch_month(root, entry, previous, make_client):
+    path = root / entry["path"]
+    same_request = all(previous.get(field) == entry[field] for field in ("dataset", "request", "path"))
+    if same_request and previous.get("status") == "downloaded" and path.is_file():
+        if path.stat().st_size == previous["bytes"]:
+            with path.open("rb") as handle:
+                checksum = hashlib.file_digest(handle, "sha256").hexdigest()
+            if checksum == previous["sha256"]:
+                LOG.info("Using cached %s", path.name)
+                fields = ("status", "downloaded_at_utc", "format", "bytes", "sha256")
+                return {**entry, **{key: previous[key] for key in fields}}
+
+    client = make_client()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(suffix=".part", dir=path.parent)
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        LOG.info("Requesting %s", path.name)
+        try:
+            client.retrieve(entry["dataset"], entry["request"], str(temporary))
+        except Exception as error:
+            # HTTP errors can carry signed download URLs. Record only the type and status.
+            status = getattr(getattr(error, "response", None), "status_code", None)
+            detail = f"HTTP {status}" if isinstance(status, int) else type(error).__name__
+            raise DownloadError(f"ADS retrieval failed ({detail}).") from None
+        asset_format = storage_format(temporary)
+        with temporary.open("rb") as handle:
+            checksum = hashlib.file_digest(handle, "sha256").hexdigest()
+        temporary.replace(path)
+        return {
+            **entry,
+            "status": "downloaded",
+            "downloaded_at_utc": utc_now(),
+            "format": asset_format,
+            "bytes": path.stat().st_size,
+            "sha256": checksum,
+        }
+    finally:
+        temporary.unlink(missing_ok=True)
