@@ -2,6 +2,7 @@ title = "Cold, Calm and Polluted: PM2.5 Episodes in Sarajevo, Skopje and Ljublja
 timezone = "UTC"
 threshold_ug_m3 = 25.0
 required_daily_hours = 24
+robustness_thresholds_ug_m3 = [15, 25, 35]
 
 [cities]
 Sarajevo = [43.8563, 18.4131]
@@ -27,3 +28,14 @@ interim_type = "interim_reanalysis"
 [preflight]
 city = "Sarajevo"
 months = ["2020-01", "2025-01"]
+
+[weather]
+url = "https://archive-api.open-meteo.com/v1/archive"
+provider = "Open-Meteo Historical Weather API"
+model = "era5"
+grid_degrees = 0.25
+cold_calm_quantile = 0.25
+
+[model]
+train_through = 2023
+test_years = [2024, 2025]

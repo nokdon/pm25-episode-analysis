@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import tempfile
 import zipfile
 from datetime import datetime, timezone
@@ -49,6 +50,13 @@ def month_entry(source, month):
     }
 
 
+def preflight_requests(config):
+    return {
+        number: month_entry(config["cams"], pd.Period(number, freq="M"))
+        for number in config["preflight"]["months"]
+    }
+
+
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, filename = tempfile.mkstemp(suffix=".part", dir=path.parent)
@@ -85,7 +93,7 @@ def ads_client(url):
         ) from None
 
 
-def fetch_month(root, entry, previous, make_client):
+def cached_month(root, entry, previous):
     path = root / entry["path"]
     same_request = all(previous.get(field) == entry[field] for field in ("dataset", "request", "path"))
     if same_request and previous.get("status") == "downloaded" and path.is_file():
@@ -94,29 +102,43 @@ def fetch_month(root, entry, previous, make_client):
                 checksum = hashlib.file_digest(handle, "sha256").hexdigest()
             if checksum == previous["sha256"]:
                 LOG.info("Using cached %s", path.name)
-                fields = ("status", "downloaded_at_utc", "format", "bytes", "sha256")
-                return {**entry, **{key: previous[key] for key in fields}}
+                fields = ("status", "downloaded_at_utc", "format", "bytes", "sha256", "origin", "original_filename")
+                return {**entry, **{key: previous[key] for key in fields if key in previous}}
+    return None
 
-    client = make_client()
+
+def fetch_month(root, entry, previous, make_client, local_file=None):
+    if local_file is None:
+        cached = cached_month(root, entry, previous)
+        if cached is not None:
+            return cached
+    path = root / entry["path"]
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(suffix=".part", dir=path.parent)
     os.close(descriptor)
     temporary = Path(temporary_name)
     try:
-        LOG.info("Requesting %s", path.name)
-        try:
-            client.retrieve(entry["dataset"], entry["request"], str(temporary))
-        except Exception as error:
-            # HTTP errors can carry signed download URLs. Record only the type and status.
-            status = getattr(getattr(error, "response", None), "status_code", None)
-            detail = f"HTTP {status}" if isinstance(status, int) else type(error).__name__
-            raise DownloadError(f"ADS retrieval failed ({detail}).") from None
+        if local_file is None:
+            client = make_client()
+            LOG.info("Requesting %s", path.name)
+            try:
+                client.retrieve(entry["dataset"], entry["request"], str(temporary))
+            except Exception as error:
+                # HTTP errors can carry signed download URLs. Record only the type and status.
+                status = getattr(getattr(error, "response", None), "status_code", None)
+                detail = f"HTTP {status}" if isinstance(status, int) else type(error).__name__
+                raise DownloadError(f"ADS retrieval failed ({detail}).") from None
+            provenance = {"origin": "ads_api"}
+        else:
+            shutil.copyfile(local_file, temporary)
+            provenance = {"origin": "user_supplied_ads_download", "original_filename": local_file.name}
         asset_format = storage_format(temporary)
         with temporary.open("rb") as handle:
             checksum = hashlib.file_digest(handle, "sha256").hexdigest()
         temporary.replace(path)
         return {
             **entry,
+            **provenance,
             "status": "downloaded",
             "downloaded_at_utc": utc_now(),
             "format": asset_format,

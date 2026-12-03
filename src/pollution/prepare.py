@@ -17,6 +17,13 @@ from .download import storage_format
 PM25 = "pm25_ug_m3"
 
 
+def period_label(config, month):
+    return next(
+        label for label, (start, end) in config["periods"].items()
+        if start <= month.start_time.date() and month.end_time.date() <= end
+    )
+
+
 def _timestamps(coord):
     values = coord.values
     if np.issubdtype(values.dtype, np.datetime64):
@@ -159,6 +166,17 @@ def aggregate_daily(hourly, month, city, period, product, threshold, required_ho
     valid_hours = by_day["count"].reindex(dates, fill_value=0)
     valid_days = valid_hours.eq(required_hours)
     means = by_day["mean"].reindex(dates).where(valid_days)
+    anomaly_counts = (
+        in_range.assign(duplicate=duplicates, nonfinite=~finite, negative=negative)
+        .groupby(in_range["timestamp"].dt.normalize())
+        .agg(
+            distinct_hours=("timestamp", "nunique"),
+            duplicate_rows=("duplicate", "sum"),
+            nonfinite_rows=("nonfinite", "sum"),
+            negative_rows=("negative", "sum"),
+        )
+        .reindex(dates, fill_value=0)
+    )
     daily = pd.DataFrame({
         "city": city,
         "date": dates.date,
@@ -185,5 +203,15 @@ def aggregate_daily(hourly, month, city, period, product, threshold, required_ho
         "expected_days": len(dates),
         "valid_days": int(valid_days.sum()),
         "invalid_dates": [day.date().isoformat() for day in dates[~valid_days]],
+        "invalid_day_details": [
+            {
+                "date": day.date().isoformat(),
+                "absent_hour_slots": 24 - int(anomaly_counts.at[day, "distinct_hours"]),
+                "duplicate_rows": int(anomaly_counts.at[day, "duplicate_rows"]),
+                "nonfinite_rows": int(anomaly_counts.at[day, "nonfinite_rows"]),
+                "negative_rows": int(anomaly_counts.at[day, "negative_rows"]),
+            }
+            for day in dates[~valid_days]
+        ],
     }
     return daily, quality

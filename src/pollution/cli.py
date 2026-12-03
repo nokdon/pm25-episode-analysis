@@ -1,4 +1,4 @@
-"""CAMS preflight commands."""
+"""Acquire, prepare and analyze the CAMS PM2.5 study."""
 
 import argparse
 import json
@@ -10,28 +10,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from .download import DownloadError, MissingCredentials, ads_client, fetch_month, month_entry, utc_now, write_json
-from .prepare import aggregate_daily, extract_month
+from .download import DownloadError, MissingCredentials, ads_client, fetch_month, preflight_requests, utc_now, write_json
+from .prepare import aggregate_daily, extract_month, period_label
 
 
 LOG = logging.getLogger(__name__)
 
 
-def _period_label(config, month):
-    return next(
-        label for label, (start, end) in config["periods"].items()
-        if start <= month.start_time.date() and month.end_time.date() <= end
-    )
-
-
-def _requests(config):
-    return {
-        number: month_entry(config["cams"], pd.Period(number, freq="M"))
-        for number in config["preflight"]["months"]
-    }
-
-
-def run_preflight(root, config):
+def run_preflight(root, config, local_files=None):
     path = root / "data" / "manifest.json"
     previous = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     source = config["cams"]
@@ -39,6 +25,7 @@ def run_preflight(root, config):
     cities = {city: config["cities"][city]}
     make_client = partial(ads_client, source["url"])
     manifest = {
+        **previous,
         "source": dict(source),
         "processing": {
             "timezone": config["timezone"],
@@ -55,12 +42,15 @@ def run_preflight(root, config):
     preflight = manifest["preflight"]
     write_json(path, manifest)
     cells = None
-    for number, request in _requests(config).items():
+    for number, request in preflight_requests(config).items():
         month = pd.Period(number, freq="M")
         daily_path = root / "data" / "raw" / "preflight" / f"{number}_daily.csv"
         attempted_at = utc_now()
         try:
-            entry = fetch_month(root, request, preflight["runs"].get(number, {}), make_client)
+            entry = fetch_month(
+                root, request, preflight["runs"].get(number, {}), make_client,
+                (local_files or {}).get(number),
+            )
         except (DownloadError, OSError) as error:
             message = str(error) if isinstance(error, DownloadError) else f"Cache I/O failed ({type(error).__name__})."
             entry = {
@@ -74,7 +64,7 @@ def run_preflight(root, config):
             try:
                 hourly, cells, files = extract_month(root / entry["path"], source, cities, cells)
                 daily, quality = aggregate_daily(
-                    hourly, month, city, _period_label(config, month), entry["reanalysis_type"],
+                    hourly, month, city, period_label(config, month), entry["reanalysis_type"],
                     config["threshold_ug_m3"], config["required_daily_hours"],
                 )
                 passed = (
@@ -116,11 +106,31 @@ def run_preflight(root, config):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="Project root with config/project.toml")
-    parser.add_argument("command", choices=["preflight", "show-requests"])
+    commands = parser.add_subparsers(dest="command", required=True)
+    preflight = commands.add_parser("preflight", help="Check both January CAMS assets")
+    preflight.add_argument(
+        "--from-files", type=Path, nargs=2, metavar=("JAN_2020", "JAN_2025"),
+        help="Inspect two browser downloads instead of requesting them through the ADS API",
+    )
+    commands.add_parser("show-requests", help="Show the two official ADS selections")
+    for name in ("acquire-cams", "prepare", "analyze", "acquire-weather", "extras"):
+        commands.add_parser(name)
     args = parser.parse_args(argv)
     config = tomllib.loads((args.root / "config" / "project.toml").read_text(encoding="utf-8"))
     if args.command == "show-requests":
-        print(json.dumps(_requests(config), indent=2))
+        print(json.dumps(preflight_requests(config), indent=2))
         return 0
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    return run_preflight(args.root, config)
+    if args.command == "preflight":
+        local_files = dict(zip(config["preflight"]["months"], args.from_files)) if args.from_files else None
+        if local_files and any(not path.is_file() for path in local_files.values()):
+            parser.error("Both paths supplied to --from-files must be existing files.")
+        return run_preflight(args.root, config, local_files)
+    from .pipeline import COMMANDS
+
+    try:
+        COMMANDS[args.command](args.root, config)
+    except (ValueError, DownloadError, OSError) as error:
+        LOG.error("%s", error)
+        return 1
+    return 0
