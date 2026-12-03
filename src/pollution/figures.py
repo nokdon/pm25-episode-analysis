@@ -96,18 +96,32 @@ def extra_figures(directory, config, episodes, rates):
 
     training = rates.loc[rates["window"].eq("training")]
     seasons = ["DJF", "MAM", "JJA", "SON"]
-    figure, axes = plt.subplots(1, len(cities), figsize=(10, 3.8), sharey=True, layout="constrained")
+    figure, axes = plt.subplots(1, len(cities), figsize=(10.5, 4.1), sharey=True, layout="constrained")
     for city, axis in zip(cities, axes):
         for mask, label, color, offset in [
             (training["cold"] & training["calm"], "Cold and calm", PERIOD_COLORS[1], -0.10),
             (~training["cold"] & ~training["calm"], "Neither", PERIOD_COLORS[0], 0.10),
         ]:
             data = training.loc[mask & training["city"].eq(city)].set_index("season").reindex(seasons)
-            axis.scatter(np.arange(4) + offset, data["exceedance_rate"], label=label, color=color, s=24)
-        axis.set(title=city, ylim=(-0.03, 1.03))
+            positions = np.arange(len(seasons)) + offset
+            group_rates = data["exceedance_rate"].to_numpy(dtype=float, na_value=np.nan)
+            counts = data["days"].to_numpy(dtype=float, na_value=np.nan)
+            axis.scatter(positions, group_rates, label=label, color=color, s=24, zorder=3)
+            for position, rate, count in zip(positions, group_rates, counts):
+                if np.isfinite(rate):
+                    near_top = rate >= 0.90
+                    axis.annotate(
+                        f"n={int(count)}", (position, rate), xytext=(0, -6 if near_top else 6),
+                        textcoords="offset points", ha="center", va="top" if near_top else "bottom",
+                        fontsize=8, color=color,
+                    )
+        axis.set(title=city, xlim=(-0.48, 3.48), ylim=(-0.03, 1.04))
         axis.set_xticks(range(4), seasons)
+        axis.grid(axis="y", color="#e2e8f0", linewidth=0.65)
     axes[0].set_ylabel("Exceedance rate among matched days")
     axes[0].yaxis.set_major_formatter(PercentFormatter(xmax=1))
-    axes[-1].legend(frameon=False)
-    figure.supxlabel("2020–2023 · Group sizes and 2024–2025 comparisons are in weather_rates.csv")
+    handles, labels = axes[0].get_legend_handles_labels()
+    figure.legend(handles, labels, loc="outside upper center", ncols=2, frameon=False)
+    figure.supxlabel("Training years 2020–2023 · n is the city-day count · Markers show groups with observations",
+                      fontsize=9, color="#475569")
     _save(figure, directory, "cold_calm_by_season")

@@ -231,7 +231,12 @@ def test_full_workflow_and_api(monkeypatch, tmp_path):
     assert cli.main(["--root", str(root), "acquire-weather"]) == 0
     assert len(calls) == 18
     assert cli.main(["--root", str(root), "extras"]) == 0
-    assert len(list((root / "outputs/figures").glob("*.png"))) == 6
+    assert len(list((root / "outputs/figures").glob("*.png"))) == 7
+    assert (root / "outputs/figures/model_evaluation.pdf").is_file()
+    assert len(pd.read_csv(root / "outputs/metrics/model_evaluation_by_city.csv")) == 6
+    bootstrap = pd.read_csv(root / "outputs/metrics/model_bootstrap.csv")
+    assert len(bootstrap) == 12
+    assert set(bootstrap["block_days"]) == {7, 14, 30}
     skopje = get("/episodes", params={"city": "Skopje", "period": "2020-2022"}).json()["episodes"]
     assert len(skopje) == 36
     assert all(episode["duration_days"] == 1 for episode in skopje)

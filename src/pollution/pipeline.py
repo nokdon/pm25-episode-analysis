@@ -200,6 +200,8 @@ def acquire_weather(root, config):
 
 
 def extras(root, config):
+    from .evaluation import heldout_evaluation
+    from .evaluation_figure import model_evaluation_figure
     from .figures import extra_figures
     from .model import evaluate
 
@@ -219,11 +221,16 @@ def extras(root, config):
     model_config = config["model"]
     rates, cutoffs = weather_comparison(joined, model_config["train_through"], config["weather"]["cold_calm_quantile"])
     scores, predictions = evaluate(joined, **model_config)
+    city_scores, bootstrap = heldout_evaluation(predictions, list(config["cities"]))
     for name, table in {"pm25_weather_daily": joined, "weather_rates": rates, "weather_cutoffs": cutoffs}.items():
         _csv(table, processed / f"{name}.csv")
-    for name, table in {"model_evaluation": scores, "model_predictions": predictions}.items():
+    for name, table in {
+        "model_evaluation": scores, "model_predictions": predictions,
+        "model_evaluation_by_city": city_scores, "model_bootstrap": bootstrap,
+    }.items():
         _csv(table, root / "outputs/metrics" / f"{name}.csv")
     extra_figures(root / "outputs/figures", config, episode_summary, rates)
+    model_evaluation_figure(root / "outputs/figures", scores)
 
 
 COMMANDS = {
