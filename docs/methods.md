@@ -24,6 +24,8 @@ The Open-Meteo archive requests ERA5 (0.25°) explicitly, selects the nearest gr
 
 The cold and calm thresholds are each city's 25th percentile of temperature and wind, computed from complete weather days through 2023. Days equal to a cutoff enter the corresponding cold or calm group. The seasonal table uses fixed cutoffs for the training years, 2024 and 2025 and reports sample sizes, counts and rates for the available condition groups.
 
+Cold weather and high PM2.5 both cluster in winter. The weather comparison groups days by season and shows the number of days in each group. Estimates from small groups are descriptive and can change substantially with a few observations. The models include calendar month to account for broad seasonal patterns, with possible residual confounding from seasonality and unmeasured conditions.
+
 ## Retrospective classification
 
 Both logistic regressions fit the same complete cases from 2020–2023. The baseline uses one-hot city and calendar month. The extended model adds mean temperature, mean wind speed and total precipitation. It centres and scales the weather variables using training data alone. The fixed L2 penalty uses `C=1`. There is no imputation or tuning. Evaluation uses the same complete dates for both models, with 2024 validated and 2025 interim reported separately.
@@ -31,5 +33,13 @@ Both logistic regressions fit the same complete cases from 2020–2023. The base
 For a day's predictors, the intercept and weighted feature values give the log odds `η`. The fitted exceedance probability is `1 / (1 + exp(−η))`. The L2 penalty shrinks large weights by adding a cost proportional to their squared magnitudes.
 
 Average precision summarizes precision across recall increments. It is undefined here if there are no positive test observations. The Brier score averages squared probability errors. The test table also reports prevalence and sample counts so the metrics can be interpreted with the class balance and missingness in view. Same-day reanalysis covariates support retrospective classification.
+
+City-level scores use the same fitted models and restrict the held-out predictions to one city at a time. Pooled scores across city-days remain the primary comparison.
+
+## Paired calendar block bootstrap
+
+The bootstrap compares the existing paired holdout predictions separately for 2024 and 2025. Within a year, each block starts on a uniformly sampled calendar date and takes 14 consecutive dates, wrapping from the end of the year to the start as needed. Blocks are drawn with replacement and concatenated, then truncated to the original number of calendar dates. Each sampled date retains the observations and predictions for all three cities and both models. This keeps the city and model comparisons paired and preserves dependence within each block. [Circular block resampling](https://statistics.stanford.edu/technical-reports/circular-block-resampling-procedure-stationary-data)
+
+Each year and block length uses 1,000 replicates, with reproducible random streams derived from seed 2026. Improvement is weather minus baseline for average precision and baseline minus weather for the Brier score. Positive values favour the weather model for both measures. The 95% confidence intervals use the 2.5th and 97.5th percentiles of the replicate improvements. The sensitivity checks repeat the same calculation with 7- and 30-day blocks. These intervals quantify holdout sampling uncertainty conditional on the fitted models.
 
 Grid cells represent background conditions at the two products' distinct resolutions. Model error, missingness, seasonal covariation, source version changes and the six-year window limit interpretation. Weather and PM2.5 come from observationally informed reanalyses, so this study estimates associations.

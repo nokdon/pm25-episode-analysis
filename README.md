@@ -4,6 +4,14 @@ PM2.5 episodes in Sarajevo, Skopje and Ljubljana (2020–2025). The study asks h
 
 Both January CAMS files passed the preflight with 31 valid Sarajevo daily means each. The authenticated API honored a geographic subset around the study cities. The complete acquisition produced 72 CAMS archives and 18 ERA5 responses, with valid PM2.5 and complete weather for all 6,576 expected city-days. See the [preflight record](docs/data_preflight.md), [data quality report](data/processed/data_quality.json) and [grading checklist](docs/grading_checklist.md).
 
+## Submission files
+
+- [Scientific essay](submission/essay.pdf)
+- [Four-slide presentation](submission/presentation.pdf) and [90-second speaking script](submission/presentation_script.md)
+- [Findings and figure index](docs/findings.md)
+
+To rebuild the PDFs after regenerating the figures, run `sh submission/build-essay.sh` with XeLaTeX and the packages and fonts listed in the script. Rebuild the presentation with `uv run --offline --locked python submission/build_presentation.py`.
+
 ## Run the preflight
 
 1. Register or sign in to the Atmosphere Data Store. Open the CAMS dataset's Download tab and accept the product terms while signed in. [ADS product form](https://ads.atmosphere.copernicus.eu/datasets/cams-europe-air-quality-reanalyses?tab=download)
@@ -25,7 +33,20 @@ You can also use two files you download from the official ADS product form. Sele
 uv run --locked pollution preflight --from-files ~/Downloads/january_2020.nc ~/Downloads/january_2025.nc
 ```
 
-## Reproduce the study and serve the results
+## Reproduce the analysis offline
+
+Set up the locked Python 3.12 environment with `uv sync --locked --python 3.12`. The following commands use the committed daily tables and the installed environment.
+
+```bash
+uv run --offline --locked pytest -q
+uv run --offline --locked pollution analyze
+uv run --offline --locked pollution extras
+uv run --offline --locked uvicorn pollution.api:app --host 127.0.0.1 --port 8000
+```
+
+The [model evaluation](outputs/metrics/model_evaluation.csv) includes both holdout years. The [city-level scores](outputs/metrics/model_evaluation_by_city.csv) and [paired block bootstrap](outputs/metrics/model_bootstrap.csv) use the held-out predictions, and the [comparison figure](outputs/figures/model_evaluation.pdf) is a vector PDF.
+
+## Reproduce the source acquisition
 
 After both months pass the preflight, run the following commands from the repository root.
 
@@ -38,7 +59,7 @@ uv run --locked pollution extras
 uv run --locked uvicorn pollution.api:app --host 127.0.0.1 --port 8000
 ```
 
-`acquire-cams` resumes from verified cached assets. Use `--workers 3` to keep up to three monthly downloads in flight. `prepare` writes the ignored hourly series under `data/raw/`, the daily period files and coverage report under `data/processed/`, and provenance in `data/manifest.json`. `analyze` produces the annual and period comparisons and four core figures. `acquire-weather` caches one explicitly selected ERA5 request per city and year. `extras` writes episode, weather and robustness tables, model scores and probabilities, and two additional figures.
+`acquire-cams` resumes from verified cached assets. Use `--workers 3` to keep up to three monthly downloads in flight. `prepare` writes the ignored hourly series under `data/raw/`, the daily period files and coverage report under `data/processed/`, and provenance in `data/manifest.json`. `analyze` produces the annual and period comparisons and four core figures. `acquire-weather` caches one explicitly selected ERA5 request per city and year. `extras` writes the episode, weather, sensitivity and model evaluation outputs.
 
 With processed tables available, the local API serves Swagger at `http://127.0.0.1:8000/docs`. It reads the processed CSVs at request time. The primary queries are `/health`, `/stats?city=Sarajevo&period=2020-2022`, `/compare?period=2023-2025` and `/episodes?city=Skopje&period=2023-2025`. It returns HTTP 503 for required tables that are unavailable.
 

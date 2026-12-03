@@ -1,0 +1,152 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=21mm,headheight=15pt,headsep=6mm,footskip=11mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Latin Modern Sans}
+\usepackage{amsmath,booktabs,graphicx,xcolor,fancyhdr}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+\hypersetup{
+  pdftitle={Cold, Calm and Polluted: PM2.5 Episodes in Sarajevo, Skopje and Ljubljana (2020–2025)},
+  pdfsubject={Tools of Data Science scientific essay}
+}
+\definecolor{ink}{HTML}{182936}
+\definecolor{accent}{HTML}{176467}
+\color{ink}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{accent} Tools of Data Science · W26}
+\fancyhead[R]{\small\sffamily PM\textsubscript{2.5} in three cities}
+\fancyfoot[R]{\small\sffamily\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.58em plus 0.1em minus 0.1em}
+\linespread{1.055}
+\setlength{\abovecaptionskip}{3pt}
+\renewcommand{\arraystretch}{1.13}
+\setcounter{secnumdepth}{0}
+\newcommand{\pmfine}{PM\textsubscript{2.5}}
+\newcommand{\conc}{\mbox{µg/m\textsuperscript{3}}}
+\newcommand{\arrowval}[2]{\mbox{#1\,$\rightarrow$\,#2}}
+\newcommand{\paperheading}[1]{\par\medskip{\large\bfseries\sffamily\color{accent}#1}\par\nopagebreak[4]\vspace{-0.24em}}
+
+\begin{document}
+
+\ifdefined\essaypdfid
+  \special{pdf:trailerid [<\essaypdfid><\essaypdfid>]}
+\fi
+
+{\Huge\sffamily\bfseries Cold, Calm and Polluted\par}
+{\Large\sffamily \pmfine{} episodes in Sarajevo, Skopje and Ljubljana\par}
+{\large\sffamily\color{accent} 2020–2025\par}
+
+\paperheading{Research question}
+
+Two cities can have the same number of polluted days while differing in how intense those days are and how often they occur together. This study asks how the frequency, intensity and persistence of daily surface \pmfine{} exceedances differed across Sarajevo, Skopje and Ljubljana between 2020–2022 and 2023–2025, and how daily exceedances were associated with weather. The two equal-length windows support a descriptive comparison.
+
+\paperheading{Data and methods}
+
+Hourly surface \pmfine{} came from the CAMS European air quality reanalysis ensemble median at 0.1° resolution \cite{cams}. Each city used the nearest model grid cell to its reference location throughout. The validated product covers 2020–2024 and the interim product covers 2025. Daily means required 24 unique valid hours in UTC. All 157,824 city-hours contributed to 6,576 valid daily means, with 1,096 days per city in each window. An exceedance was a daily mean strictly above the study threshold of 25~\conc. Frequency is the mean of annual exceedance-day counts. Intensity is the mean of annual concentrations on exceedance days, giving each year equal weight.
+
+An episode was a maximal run of consecutive exceedance days. Runs were identified across the full date sequence and assigned to a window by their start date. Next-day persistence conditions on an exceedance with a valid following day and assigns the pair to the first day's window. Episode length and next-day persistence measure different properties of the sequence.
+
+Hourly ERA5 weather at 0.25° resolution was obtained through Open-Meteo and matched to CAMS by city and UTC date \cite{era5,openmeteo}. All 6,576 city-days matched. Daily covariates were mean 2 m temperature, mean 10 m wind speed and total precipitation. Seasonal weather comparisons define cold and calm using each city's 25th percentile of temperature and wind, respectively, estimated in 2020–2023. The comparison group meets neither condition.
+
+The baseline logistic model used one-hot encodings of city and calendar month. The weather model added the three same-day weather variables. Both used a fixed L2 penalty and the same 4,383 city-days in 2020–2023 for fitting. Weather scaling used only those training days. We evaluated 2024 and 2025 separately. Average Precision (AP) summarizes precision across recall levels. The Brier score is the mean squared error of the predicted probabilities, so a lower value is better.
+
+Paired circular calendar blocks kept all three cities and both models together on each sampled date \cite{circular}. For each held-out year, start dates were sampled uniformly with replacement. Blocks wrapped at year-end and were concatenated and truncated to the original year length. The 2.5th and 97.5th percentiles of 1,000 replicates gave 95\% intervals. The main block length was 14 days with checks at 7 and 30 days, using base seed 2026. These intervals quantify holdout sampling uncertainty conditional on the fitted models.
+
+\newpage
+
+\paperheading{Exceedance frequency, intensity and persistence}
+
+At the primary threshold, Sarajevo and Skopje recorded fewer exceedance days per year in 2023–2025 than in 2020–2022. Ljubljana recorded 197 exceedance days in each window. Mean concentrations on exceedance days rose in all three cities (Table~\ref{tab:windows}). Skopje had the highest exceedance-day concentration in both windows.
+
+\begin{table}[!ht]
+\centering
+\caption{Changes from 2020–2022 to 2023–2025 at the primary threshold. Exceedance-day concentration gives equal weight to each year's conditional mean.}
+\label{tab:windows}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+City & Exceedance days/year & Concentration (\conc) & Next-day persistence \\
+\midrule
+Sarajevo & \arrowval{96.0}{84.3} & \arrowval{35.6}{38.7} & \arrowval{77.4\%}{80.2\%} \\
+Skopje & \arrowval{107.7}{82.3} & \arrowval{40.7}{42.8} & \arrowval{78.6\%}{81.4\%} \\
+Ljubljana & \arrowval{65.7}{65.7} & \arrowval{32.8}{38.0} & \arrowval{70.6\%}{76.0\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Next-day persistence increased in every city, while fewer episodes began in the later window. Sarajevo went from 66 to 49 episodes, Skopje from 70 to 45, and Ljubljana from 58 to 48. Median episode length increased from 3 to 4 days in Sarajevo and from 3.5 to 4 days in Skopje. Ljubljana's median held at 3 days. Maximum durations changed from 21 to 18 days in Sarajevo, stayed at 22 days in Skopje, and rose from 16 to 19 days in Ljubljana. In 2023–2025, 22.5\% of Skopje's valid days exceeded the threshold, while 81.4\% of its eligible exceedance days were followed by another exceedance. These changes illustrate how clustering and typical episode length describe different aspects of the series.
+
+\paperheading{Seasonal patterns and weather associations}
+
+December–February exceedance rates increased between the windows from 57.9\% to 62.0\% in Sarajevo, 66.4\% to 71.6\% in Skopje and 46.5\% to 55.4\% in Ljubljana. June–August rates ranged from 0\% to 2.5\% across the six city-window combinations. The monthly heatmap shows the concentration of exceedances in the cold months and how their timing shifted (Figure~\ref{fig:monthly}).
+
+In the winters of 2020–2023, 50 of 55 cold and calm days (90.9\%) exceeded the threshold in Sarajevo, compared with 33 of 100 days (33.0\%) meeting neither condition. The corresponding counts were 70 of 74 (94.6\%) and 63 of 92 (68.5\%) in Skopje, and 67 of 96 (69.8\%) and 29 of 93 (31.2\%) in Ljubljana. Some other seasonal groups contain very few days. For example, the cold and calm autumn groups in Sarajevo and Skopje had exceedances on all 10 and 12 sampled days, respectively. Their 100\% rates have limited evidential weight.
+
+Seasonality is a potential confounder because cold, calm conditions and elevated \pmfine{} can occur in the same part of the year. Comparing within seasons and including month in both models addresses broad seasonal patterns. Remaining differences within seasons, such as heating activity and changes in emissions, can still coincide with weather. The group comparisons describe associations in the reanalysis data.
+
+\newpage
+
+\paperheading{Held-out model performance}
+
+Adding same-day weather improved AP and lowered Brier scores in validated 2024 and interim 2025 (Figure~\ref{fig:model}). Both metrics also improved in each of the six city-year comparisons. For example, AP in 2024 rose from 0.617 to 0.828 in Ljubljana, 0.567 to 0.806 in Sarajevo and 0.652 to 0.871 in Skopje. The AP gain describes better ranking of exceedance days. The Brier reduction describes more accurate probabilities overall.
+
+\begin{table}[!ht]
+\centering
+\caption{Baseline $\rightarrow$ weather scores and paired improvements. AP improvement is weather minus baseline. Brier improvement is baseline minus weather. Brackets give 95\% intervals from the 14-day circular block bootstrap.}
+\label{tab:model}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Holdout & Average Precision & Brier score \\
+\midrule
+2024 validated & \arrowval{0.6122}{0.8285} & \arrowval{0.1191}{0.0866} \\
+Improvement [95\% interval] & 0.2163 [0.1398, 0.2717] & 0.0325 [0.0140, 0.0508] \\
+\addlinespace
+2025 interim & \arrowval{0.6957}{0.8721} & \arrowval{0.0947}{0.0693} \\
+Improvement [95\% interval] & 0.1764 [0.1060, 0.2461] & 0.0254 [0.0098, 0.0433] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Exceedances accounted for 264 of 1,098 city-days in 2024 (24.0\%) and 218 of 1,095 in 2025 (19.9\%). Prevalence and the CAMS product differ across the two holdouts, so the baseline and weather models are compared within each year. All intervals for AP and Brier improvements remained above zero at 7 and 30 days. The scores describe retrospective classification with same-day reanalysis inputs.
+
+\paperheading{Sensitivity and limitations}
+
+Mean annual exceedance rates fell in all three cities at 15~\conc. At 35~\conc{} they rose in Sarajevo and Ljubljana and fell in Skopje. Excluding interim 2025 preserves the declines in Sarajevo and Skopje and the increases in exceedance-day intensity in all three cities at 25~\conc. Ljubljana is sensitive to this comparison. With all years, both windows average 65.7 exceedance days per year. With validated data alone, the mean annual exceedance rate rises from 18.0\% in 2020–2022 to 19.6\% in 2023–2024. The validated-only comparison also shortens the second time window, so the change combines the choice of years and product coverage.
+
+A single CAMS cell represents modeled background conditions at each city. The coarser ERA5 grid represents local weather imperfectly. The results are sensitive to spatial resolution, reanalysis error and unmeasured differences in emissions. Six years and three cities give limited scope for generalization. The confidence intervals describe resampling variability in the two observed holdouts conditional on the fixed models, leaving training variability and reanalysis error outside their scope.
+
+\paperheading{Conclusion}
+
+Annual counts, exceedance-day concentrations and clustering tell different stories. Sarajevo and Skopje had fewer days above 25~\conc{} in the later window, while all three cities had higher exceedance-day concentrations and higher next-day persistence. Weather improved retrospective classification in both holdouts and across all three cities. The seasonal concentration of exceedances and the sensitivity of Ljubljana's comparison make the time window and threshold important to interpretation.
+
+\clearpage
+\paperheading{Figures}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.93\textwidth,height=100mm,keepaspectratio]{../outputs/figures/monthly_exceedance_heatmap.png}
+\caption{Monthly share of valid UTC city-days with \pmfine{} above 25~\conc{} in each three-year window. Rates pool the dates within a calendar month and city. The second window includes interim CAMS output for 2025.}
+\label{fig:monthly}
+\end{figure}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.96\textwidth,height=100mm,keepaspectratio]{../outputs/figures/model_evaluation.pdf}
+\caption{Held-out Average Precision and Brier scores comparing the city-and-month baseline with the model that adds same-day weather. Higher AP and lower Brier scores indicate improvement. Product versions and paired improvements are reported in Table~\ref{tab:model}.}
+\label{fig:model}
+\end{figure}
+
+\clearpage
+\begin{thebibliography}{4}
+\setlength{\itemsep}{0.95em}
+\bibitem{cams} Copernicus Atmosphere Monitoring Service (2021). \emph{CAMS European air quality reanalyses}. Atmosphere Data Store. \href{https://doi.org/10.24381/7cc0465a}{doi:10.24381/7cc0465a}.
+\bibitem{era5} Hersbach, H. et al. (2020). The ERA5 global reanalysis. \emph{Quarterly Journal of the Royal Meteorological Society}, 146(730), 1999–2049. \href{https://doi.org/10.1002/qj.3803}{doi:10.1002/qj.3803}.
+\bibitem{openmeteo} Open-Meteo. \emph{Historical Weather API}. \href{https://open-meteo.com/en/docs/historical-weather-api}{Documentation for historical reanalysis, hourly variables and model selection}.
+\bibitem{circular} Politis, D. N. and Romano, J. P. (1992). A circular block-resampling procedure for stationary data. In R. LePage and L. Billard (eds.), \emph{Exploring the Limits of Bootstrap}, pp. 263–270. Wiley. \href{https://purl.stanford.edu/xh812zd4638}{Stanford technical report version}.
+\end{thebibliography}
+
+\end{document}
