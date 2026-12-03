@@ -42,7 +42,7 @@ uv run --locked uvicorn pollution.api:app --host 127.0.0.1 --port 8000
 
 With processed tables available, the local API serves Swagger at `http://127.0.0.1:8000/docs`. It reads the processed CSVs at request time. The primary queries are `/health`, `/stats?city=Sarajevo&period=2020-2022`, `/compare?period=2023-2025` and `/episodes?city=Skopje&period=2023-2025`. It returns HTTP 503 for required tables that are unavailable.
 
-The [annual](data/processed/annual_summary.csv) and [period summaries](data/processed/period_summary.csv) report frequency and concentration. The [core and extension figures](outputs/figures/) and [model evaluation](outputs/metrics/model_evaluation.csv) are generated from the same tables.
+The [annual](data/processed/annual_summary.csv) and [period summaries](data/processed/period_summary.csv) report frequency and concentration. The [findings report](docs/findings.md) gathers the main results, model metrics, sensitivity checks and figures.
 
 ## Study definitions
 
