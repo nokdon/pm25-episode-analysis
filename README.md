@@ -2,7 +2,7 @@
 
 PM2.5 episodes in Sarajevo, Skopje and Ljubljana (2020–2025). The study asks how the frequency, intensity and persistence of daily exceedances differed across cities and periods, and how exceedance probabilities were associated with weather.
 
-ADS validated the two request sizes. The recorded real download attempts stopped at the local credential check. The acquisition, analysis and API workflows can run once the two assets pass preflight. The automated test suite exercises those workflows in a temporary directory. See the [preflight record](docs/data_preflight.md) and [grading checklist](docs/grading_checklist.md) for the current status.
+Both January CAMS files passed the preflight with 31 valid Sarajevo daily means each. The authenticated API honored a geographic subset around the study cities. The complete acquisition produced 72 CAMS archives and 18 ERA5 responses, with valid PM2.5 and complete weather for all 6,576 expected city-days. See the [preflight record](docs/data_preflight.md), [data quality report](data/processed/data_quality.json) and [grading checklist](docs/grading_checklist.md).
 
 ## Run the preflight
 
@@ -38,9 +38,11 @@ uv run --locked pollution extras
 uv run --locked uvicorn pollution.api:app --host 127.0.0.1 --port 8000
 ```
 
-`acquire-cams` resumes from verified cached assets. The two January downloads also provide a basis for estimating transfer and storage. `prepare` writes the ignored hourly series under `data/raw/`, the daily period files and coverage report under `data/processed/`, and provenance in `data/manifest.json`. `analyze` produces the annual and period comparisons and four core figures. `acquire-weather` caches one explicitly selected ERA5 request per city and year. `extras` writes episode, weather and robustness tables, model scores and probabilities, and two additional figures.
+`acquire-cams` resumes from verified cached assets. Use `--workers 3` to keep up to three monthly downloads in flight. `prepare` writes the ignored hourly series under `data/raw/`, the daily period files and coverage report under `data/processed/`, and provenance in `data/manifest.json`. `analyze` produces the annual and period comparisons and four core figures. `acquire-weather` caches one explicitly selected ERA5 request per city and year. `extras` writes episode, weather and robustness tables, model scores and probabilities, and two additional figures.
 
 With processed tables available, the local API serves Swagger at `http://127.0.0.1:8000/docs`. It reads the processed CSVs at request time. The primary queries are `/health`, `/stats?city=Sarajevo&period=2020-2022`, `/compare?period=2023-2025` and `/episodes?city=Skopje&period=2023-2025`. It returns HTTP 503 for required tables that are unavailable.
+
+The [annual](data/processed/annual_summary.csv) and [period summaries](data/processed/period_summary.csv) report frequency and concentration. The [core and extension figures](outputs/figures/) and [model evaluation](outputs/metrics/model_evaluation.csv) are generated from the same tables.
 
 ## Study definitions
 
@@ -52,6 +54,8 @@ The study compares two equal three-year windows, 2020–2022 and 2023–2025, de
 
 See the [methods](docs/methods.md) for the summary denominators, episode attribution, weather processing, and model evaluation.
 
-## Source
+## Sources and attribution
 
-Copernicus Atmosphere Monitoring Service (2021), *CAMS European air quality reanalyses*, ADS catalogue accessed 3 December 2026. The ADS catalogue provides CC BY 4.0 licensing and specific attribution for the Copernicus programme and ENSEMBLE product. Include both attributions when distributing derived results. [Dataset DOI](https://doi.org/10.24381/7cc0465a), [ADS citation and attribution](https://ads.atmosphere.copernicus.eu/datasets/cams-europe-air-quality-reanalyses?tab=overview), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+The PM2.5 tables and figures contain modified Copernicus Atmosphere Monitoring Service information for 2020–2025 under CC BY 4.0. CAMS ENSEMBLE contributors include Ineris, Aarhus University, MET Norway, IEK, IEP-NRI, KNMI, Météo-France, TNO, SMHI, FMI, ENEA and BSC. The project is responsible for its processing and use of the data. [Dataset DOI](https://doi.org/10.24381/7cc0465a) · [ADS citation and attribution](https://ads.atmosphere.copernicus.eu/datasets/cams-europe-air-quality-reanalyses?tab=overview) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+Weather data are derived from ERA5 reanalysis produced by ECMWF for the Copernicus Climate Change Service and accessed through Open-Meteo. The project aggregates the provider's hourly temperature, wind and precipitation to UTC days. [ECMWF ERA5](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-timeseries?tab=overview) · [Weather data by Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api) · [Open-Meteo data licensing](https://open-meteo.com/en/licence)

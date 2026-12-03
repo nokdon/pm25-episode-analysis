@@ -1,24 +1,26 @@
 # CAMS preflight record
 
-## 3 December 2026
+## Result on 3 December 2026
 
-The official ADS collection, Download form JSON, availability constraints and retrieval process schema were checked. The public request-size endpoint returned HTTP 200 and cost `1.0` against a limit of `10.0` for each of the two selections. The availability constraints include 2020–2024 validated and 2025 interim ensemble surface total PM2.5. The checks confirmed the request selections against the public catalogue. An authenticated retrieval is still pending. [ADS collection metadata](https://ads.atmosphere.copernicus.eu/api/catalogue/v1/collections/cams-europe-air-quality-reanalyses), [Official retrieval schema](https://ads.atmosphere.copernicus.eu/api/retrieve/v1/processes/cams-europe-air-quality-reanalyses), [Product form](https://ads.atmosphere.copernicus.eu/datasets/cams-europe-air-quality-reanalyses?tab=download)
+Both real ADS downloads passed. The two archives contained monthly NetCDF files with the requested surface ensemble median. The archive checksums, file metadata, exact requests and daily coverage are recorded in [data/manifest.json](../data/manifest.json).
 
-The form selections are `variable=["particulate_matter_2.5um"]`, `model=["ensemble"]`, `level=["0"]`, `month=["01"]` and the year and type shown below. `pollution show-requests` prints both complete payloads. The current public form and retrieval schema expose six fields. Geographic subsetting is unavailable through the published form. NetCDF is the documented product format, so the requests use the product's standard output. The code detects NetCDF and ZIP on disk. Live asset packaging and subsetting behaviour remain unverified. [ECMWF CAMS documentation](https://confluence.ecmwf.int/spaces/CKB/pages/228864840/CAMS+Regional+European+air+quality+reanalyses+data+documentation)
+| Month | Product title in NetCDF | ZIP bytes | UTC coverage | Valid daily means | Days above 25 µg/m³ |
+|---|---|---:|---|---:|---:|
+| 2020-01 | CAMS European air quality validated reanalysis | 10,204,865 | Jan 1 00:00–Jan 31 23:00 | 31 of 31 | 26 |
+| 2025-01 | CAMS European air quality interim reanalysis | 10,202,670 | Jan 1 00:00–Jan 31 23:00 | 31 of 31 | 18 |
 
-| Request | Product type | Cache filename | Expected UTC coverage | Actual |
-|---|---|---|---|---|
-| 2020-01 | `validated_reanalysis` | `2020-01_validated_reanalysis.download` | Jan 1 00:00–Jan 31 23:00, 744 hours | Blocked before submission |
-| 2025-01 | `interim_reanalysis` | `2025-01_interim_reanalysis.download` | Jan 1 00:00–Jan 31 23:00, 744 hours | Blocked before submission |
+Both NetCDF members store `pm2p5` as float32 in µg/m³ with dimensions `time=744`, `lat=46` and `lon=74`. The time coordinates use the CF convention for hours since the start of the respective month. Both requests selected the same grid cell at 43.85° N, 18.45° E, 3.04 km from the Sarajevo reference point. Each cell series has 744 distinct hourly values with zero missing, nonfinite or negative values. A separate NetCDF check verified the product titles, hourly dates, all 31 daily means and the strict exceedance indicators against the CSV previews in `data/raw/preflight/`. The two January counts are preflight observations from different reanalysis streams.
 
-Both real preflight attempts exited with `No CDSAPI_KEY and no local ADS credentials file (~/.cdsapirc or CDSAPI_RC).` The command returned exit code 1. No source file, actual grid coordinate, actual hourly row count, or real daily preview was obtained. The machine-readable record is [data/manifest.json](../data/manifest.json).
+## Geographic subset and storage
 
-## Storage estimate
+The public ADS form and retrieval schema list `variable`, `model`, `level`, `type`, `year` and `month`. The public request-size check returned HTTP 200 with a cost of `1.0` against a limit of `10.0` for both January selections. The requests specify `particulate_matter_2.5um`, `ensemble` and surface level `0`. [ADS product form](https://ads.atmosphere.copernicus.eu/datasets/cams-europe-air-quality-reanalyses?tab=download), [Official retrieval schema](https://ads.atmosphere.copernicus.eu/api/retrieve/v1/processes/cams-europe-air-quality-reanalyses)
 
-ECMWF documents a 700 × 420 ensemble grid for both streams in scope. At four bytes per grid value, one January field with 744 hours is about 0.875 GB uncompressed and both preflight fields total about 1.75 GB. The 72 months contain about 61.9 GB of uncompressed PM2.5 values at float32. Actual transferred bytes depend on encoding, compression and archive format. Use the two recorded download sizes and the month-by-month extraction footprint before estimating space and network requirements for the complete run. The extractor reads city series from each NetCDF file and opens one ZIP member at a time. [ECMWF grid and format documentation](https://confluence.ecmwf.int/spaces/CKB/pages/228864840/CAMS+Regional+European+air+quality+reanalyses+data+documentation)
+The authenticated ADS API also honored `area=[46.25, 14.30, 41.75, 21.70]` in north, west, south, east order. The first subset probe returned a 10,204,865-byte archive whose grid covers Sarajevo, Skopje and Ljubljana. The original request without a bounding box offered an archive of about 852 MiB. That transfer was cancelled after the smaller geographic subset was confirmed. Both finished January files use the proven bounding box, which also applies to the full acquisition.
 
-## Gate
+At 46 × 74 grid points and four bytes per hourly value, all 72 months contain about 716 MB of uncompressed PM2.5 values. The completed transfer used 721.61 MB across 72 archives. The workflow caches each monthly ZIP and extracts each member separately. [ECMWF grid and format documentation](https://confluence.ecmwf.int/spaces/CKB/pages/228864840/CAMS+Regional+European+air+quality+reanalyses+data+documentation)
 
-Set up the account, accept the product terms and configure the local API client as described in the [README](../README.md#run-the-preflight). Run `uv run --locked pollution preflight`. A passing run requires both months to have 31 valid daily rows for the same Sarajevo grid cell, with every expected hourly slot represented by one valid concentration. The manifest captures asset format and checksum, filenames, actual dimensions, coordinates, units, data type, time range, grid cell and QA counts. Units and the NetCDF time convention are still subject to inspection on the real files.
+## Reproduce the check
+
+Use the [README setup](../README.md#run-the-preflight) and run `uv run --locked pollution preflight`. Successful runs write both daily previews and store the QA checks in the manifest. Earlier attempts, before the ADS account setup, stopped at the local credentials check.
 
 The browser import follows the same checks. In that case the product type is supplied by the user's selection on the ADS form, and the manifest records the asset as user-supplied. Keep the two product selections and dates with the downloaded files.
