@@ -37,10 +37,13 @@ def _timestamps(coord):
 
 
 def _field(dataset, variable, surface_level):
-    matches = [name for name in (variable, "pm2p5_conc") if name in dataset.data_vars]
+    matches = [name for name in (variable, "pm2p5_conc", "pm2p5") if name in dataset.data_vars]
     if len(matches) != 1:
         raise ValueError(f"Expected a single total PM2.5 variable. Found fields {list(dataset.data_vars)}.")
     field = dataset[matches[0]]
+    for short, full in (("lat", "latitude"), ("lon", "longitude")):
+        if short in field.dims and full not in field.coords:
+            field = field.rename({short: full})
     units = field.attrs.get("units", "")
     normalized = unicodedata.normalize("NFKC", units).lower().replace("μ", "u")
     normalized = re.sub(r"[\s^{}]", "", normalized).replace("−", "-")
@@ -116,7 +119,7 @@ def _netcdf_files(path):
             yield member.filename, temporary
 
 
-def extract_month(path, source, cities, grid_cells=None):
+def extract_month(path, source, cities, grid_cells=None, *, reanalysis_type=None):
     """Load each city's selected cell and preserve it across files and months."""
     cells = dict(grid_cells or {})
     frames, files = [], []
@@ -126,10 +129,16 @@ def extract_month(path, source, cities, grid_cells=None):
             timestamps = _timestamps(field[time])
             if timestamps.empty:
                 raise ValueError(f"Empty time coordinate in {name}.")
+            title = dataset.attrs.get("Title", dataset.attrs.get("title", ""))
+            product = re.search(r"\b(validated|interim) reanalysis\b", title, re.IGNORECASE)
+            if reanalysis_type and product and f"{product[1].lower()}_reanalysis" != reanalysis_type:
+                raise ValueError(f"{name} describes {product[0]} but the request selected {reanalysis_type}.")
             files.append({
                 "name": name,
                 "variables": list(dataset.data_vars),
                 "field": field.name,
+                "product_title": title,
+                "field_description": field.attrs.get("source"),
                 "dimensions": dict(dataset.sizes),
                 "coordinates": list(dataset.coords),
                 "latitude_range": [float(field.latitude.min()), float(field.latitude.max())],
@@ -154,6 +163,7 @@ def aggregate_daily(hourly, month, city, period, product, threshold, required_ho
     dates = pd.date_range(start, end, inclusive="left", freq="D", name="date")
     observed = hourly.loc[hourly["city"].eq(city), ["timestamp", PM25]].copy()
     observed["timestamp"] = pd.to_datetime(observed["timestamp"], utc=True)
+    observed[PM25] = observed[PM25].astype("float64")
     timestamps = observed["timestamp"]
     out_of_range = (timestamps < start) | (timestamps >= end) | timestamps.isna()
     off_hour = ~out_of_range & timestamps.ne(timestamps.dt.floor("h"))

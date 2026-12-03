@@ -39,6 +39,8 @@ def month_entry(source, month):
         "year": [str(month.year)],
         "month": [f"{month.month:02d}"],
     }
+    if "area" in source:
+        request["area"] = list(source["area"])
     return {
         "dataset": source["dataset"],
         "request": request,
@@ -50,11 +52,18 @@ def month_entry(source, month):
     }
 
 
-def preflight_requests(config):
-    return {
-        number: month_entry(config["cams"], pd.Period(number, freq="M"))
+def preflight_requests(config, *, browser_import=False):
+    source = dict(config["cams"])
+    if browser_import:
+        source.pop("area", None)
+    entries = {
+        number: month_entry(source, pd.Period(number, freq="M"))
         for number in config["preflight"]["months"]
     }
+    if browser_import:
+        for entry in entries.values():
+            entry["path"] = entry["path"].removesuffix(".download") + "_browser.download"
+    return entries
 
 
 def write_json(path, value):
@@ -86,7 +95,7 @@ def ads_client(url):
     if not os.environ.get("CDSAPI_KEY") and not config.is_file():
         raise MissingCredentials("No CDSAPI_KEY and no local ADS credentials file (~/.cdsapirc or CDSAPI_RC).")
     try:
-        return cdsapi.Client(url=url, quiet=True, retry_max=3, timeout=60)
+        return cdsapi.Client(url=url, quiet=True, progress=False, retry_max=3, timeout=60)
     except Exception as error:
         raise DownloadError(
             f"ADS client setup failed ({type(error).__name__}). Check the local ADS token and configuration."

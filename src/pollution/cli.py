@@ -42,7 +42,7 @@ def run_preflight(root, config, local_files=None):
     preflight = manifest["preflight"]
     write_json(path, manifest)
     cells = None
-    for number, request in preflight_requests(config).items():
+    for number, request in preflight_requests(config, browser_import=local_files is not None).items():
         month = pd.Period(number, freq="M")
         daily_path = root / "data" / "raw" / "preflight" / f"{number}_daily.csv"
         attempted_at = utc_now()
@@ -62,7 +62,9 @@ def run_preflight(root, config, local_files=None):
             daily_path.unlink(missing_ok=True)
         else:
             try:
-                hourly, cells, files = extract_month(root / entry["path"], source, cities, cells)
+                hourly, cells, files = extract_month(
+                    root / entry["path"], source, cities, cells, reanalysis_type=entry["reanalysis_type"],
+                )
                 daily, quality = aggregate_daily(
                     hourly, month, city, period_label(config, month), entry["reanalysis_type"],
                     config["threshold_ug_m3"], config["required_daily_hours"],
@@ -113,7 +115,10 @@ def main(argv=None):
         help="Inspect two browser downloads instead of requesting them through the ADS API",
     )
     commands.add_parser("show-requests", help="Show the two official ADS selections")
-    for name in ("acquire-cams", "prepare", "analyze", "acquire-weather", "extras"):
+    acquire = commands.add_parser("acquire-cams", help="Download and cache the CAMS months")
+    acquire.add_argument("--workers", type=int, choices=range(1, 5), default=1,
+                         help="Maximum number of monthly downloads in flight")
+    for name in ("prepare", "analyze", "acquire-weather", "extras"):
         commands.add_parser(name)
     args = parser.parse_args(argv)
     config = tomllib.loads((args.root / "config" / "project.toml").read_text(encoding="utf-8"))
@@ -129,7 +134,8 @@ def main(argv=None):
     from .pipeline import COMMANDS
 
     try:
-        COMMANDS[args.command](args.root, config)
+        options = {"workers": args.workers} if args.command == "acquire-cams" else {}
+        COMMANDS[args.command](args.root, config, **options)
     except (ValueError, DownloadError, OSError) as error:
         LOG.error("%s", error)
         return 1

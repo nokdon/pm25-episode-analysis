@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import partial
 
 import pandas as pd
@@ -37,8 +38,11 @@ def _preflight_runs(root, config, manifest):
     if preflight.get("status") != "passed":
         raise ValueError("Both real CAMS preflight months must pass before sourcing the full dataset.")
     runs = preflight["runs"]
+    browser_requests = preflight_requests(config, browser_import=True)
     for number, request in preflight_requests(config).items():
         run = runs.get(number, {})
+        if run.get("origin") == "user_supplied_ads_download":
+            request = browser_requests[number]
         if run.get("qa_status") != "passed" or not cached_month(root, request, run):
             raise ValueError(f"{number}: preflight asset or request changed. Re-run the preflight.")
     return runs
@@ -78,22 +82,32 @@ def read_daily(root, config):
     return daily.sort_values(["city", "date"]).reset_index(drop=True)
 
 
-def acquire_cams(root, config):
+def acquire_cams(root, config, workers=1):
     path, manifest = _read_manifest(root)
     preflight = _preflight_runs(root, config, manifest)
     source = config["cams"]
     runs = manifest.setdefault("monthly", {})
     make_client = partial(ads_client, source["url"])
-    for month in _months(config):
-        number = str(month)
-        entry = month_entry(source, month)
-        try:
-            runs[number] = fetch_month(root, entry, runs.get(number, preflight.get(number, {})), make_client)
-        except (DownloadError, OSError) as error:
-            runs[number] = {**entry, "status": "failed", "error": str(error), "attempted_at_utc": utc_now()}
-            write_json(path, manifest)
-            raise DownloadError(f"{number}: {error}") from None
-        write_json(path, manifest)
+    entries = {str(month): month_entry(source, month) for month in _months(config)}
+    failed = []
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        jobs = {
+            pool.submit(fetch_month, root, entry, runs.get(number, preflight.get(number, {})), make_client): number
+            for number, entry in entries.items()
+        }
+        for done, job in enumerate(as_completed(jobs), start=1):
+            number = jobs[job]
+            try:
+                runs[number] = job.result()
+            except (DownloadError, OSError) as error:
+                runs[number] = {**entries[number], "status": "failed", "error": str(error), "attempted_at_utc": utc_now()}
+                failed.append(number)
+                LOG.error("%s: %s", number, error)
+            else:
+                LOG.info("%s: asset verified (%d of %d months checked)", number, done, len(entries))
+            write_json(path, {**manifest, "monthly": dict(sorted(runs.items()))})
+    if failed:
+        raise DownloadError(f"{len(failed)} monthly assets failed: {', '.join(sorted(failed))}.")
 
 
 def prepare(root, config):
@@ -112,7 +126,9 @@ def prepare(root, config):
         entry = runs[str(month)]
         if not cached_month(root, month_entry(source, month), entry):
             raise ValueError(f"{month}: cached asset or request changed. Re-run acquire-cams.")
-        hourly, cells, files = extract_month(root / entry["path"], source, config["cities"], cells)
+        hourly, cells, files = extract_month(
+            root / entry["path"], source, config["cities"], cells, reanalysis_type=entry["reanalysis_type"],
+        )
         entry.update(files=files, grid_cells=cells)
         product = entry["reanalysis_type"]
         period = period_label(config, month)

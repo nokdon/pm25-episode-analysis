@@ -172,10 +172,14 @@ def test_full_workflow_and_api(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "ads_client", fail_if_called)
     assert cli.main(["--root", str(root), "preflight", "--from-files", *map(str, sample_files)]) == 0
     manifest = json.loads((root / "data/manifest.json").read_text())
-    assert manifest["preflight"]["runs"]["2020-01"]["origin"] == "user_supplied_ads_download"
+    imported = manifest["preflight"]["runs"]["2020-01"]
+    assert imported["origin"] == "user_supplied_ads_download"
+    assert "area" not in imported["request"]
     monkeypatch.setattr(pipeline, "ads_client", lambda url: fixture)
     for command in ("acquire-cams", "prepare", "analyze"):
         assert cli.main(["--root", str(root), command]) == 0
+    monthly = json.loads((root / "data/manifest.json").read_text())["monthly"]
+    assert monthly["2020-01"]["path"] != imported["path"]
 
     health = get("/health").json()
     assert health["valid_city_days"] == 6575

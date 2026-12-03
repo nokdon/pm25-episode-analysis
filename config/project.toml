@@ -21,6 +21,7 @@ license = "CC-BY-4.0"
 variable = "particulate_matter_2.5um"
 model = "ensemble"
 level = "0"
+area = [46.25, 14.30, 41.75, 21.70]
 validated_through = 2024
 validated_type = "validated_reanalysis"
 interim_type = "interim_reanalysis"

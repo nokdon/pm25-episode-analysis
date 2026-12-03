@@ -25,6 +25,7 @@ def test_official_january_requests():
         assert entry["request"] == {
             "variable": ["particulate_matter_2.5um"], "model": ["ensemble"], "level": ["0"],
             "type": [product], "year": [str(year)], "month": ["01"],
+            "area": [46.25, 14.30, 41.75, 21.70],
         }
         assert entry["expected_hours"] == 744
 
@@ -83,6 +84,17 @@ def test_hourly_anomalies_are_counted():
     assert not daily["is_valid"].any()
 
 
+def test_float32_source_mean_preserves_strict_threshold():
+    time = pd.date_range("2020-01-01", periods=48, freq="h", tz="UTC")
+    values = np.full(48, 25, dtype="float32")
+    values[-1] = np.nextafter(np.float32(25), np.float32(np.inf))
+    hourly = pd.DataFrame({"city": "Sarajevo", "timestamp": time, PM25: values})
+    daily, _ = aggregate_daily(
+        hourly, pd.Period("2020-01"), "Sarajevo", "2020-2022", "validated_reanalysis", 25,
+    )
+    assert daily["exceedance_25"].iloc[:2].tolist() == [False, True]
+
+
 def _grid(year, units="µg/m3", mark_nearest_missing=False):
     values = np.full((744, 1, 2, 2), 26, dtype="float32")
     values[:, :, 0, 0] = np.nan if mark_nearest_missing else 29
@@ -100,6 +112,22 @@ def test_extraction_rejects_unexpected_units(tmp_path):
     _grid(2020, units="ppb").to_netcdf(source, engine="netcdf4")
     with pytest.raises(ValueError, match="Unexpected PM2.5 units"):
         extract_month(source, CONFIG["cams"], CONFIG["cities"])
+
+
+def test_extraction_reads_ads_subset_netcdf_and_checks_product(tmp_path):
+    source = tmp_path / "input.nc"
+    subset = _grid(2020).isel(level=0, drop=True).rename({
+        "pm2p5_conc": "pm2p5", "latitude": "lat", "longitude": "lon",
+    })
+    subset.attrs["Title"] = "CAMS European air quality validated reanalysis"
+    subset.to_netcdf(source, engine="netcdf4")
+    cities = {"Sarajevo": CONFIG["cities"]["Sarajevo"]}
+    frame, _, files = extract_month(source, CONFIG["cams"], cities, reanalysis_type="validated_reanalysis")
+    assert len(frame) == 744
+    assert files[0]["field"] == "pm2p5"
+    assert "validated reanalysis" in files[0]["product_title"]
+    with pytest.raises(ValueError, match="request selected interim_reanalysis"):
+        extract_month(source, CONFIG["cams"], cities, reanalysis_type="interim_reanalysis")
 
 
 def test_legacy_time_uses_explicit_origin(tmp_path):
